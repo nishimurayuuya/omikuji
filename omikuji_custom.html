@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>おみくじアプリ｜作成モード付き（プリセット保持・動的統計・プリセット別保存）</title>
+  <style>
+    :root { --bg:#0f172a; --card:#111827; --accent:#22d3ee; --accent2:#a78bfa; --text:#e5e7eb; --muted:#94a3b8; --good:#34d399; --bad:#f87171; }
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Noto Sans JP,Helvetica,Arial;color:var(--text);background:radial-gradient(1200px 800px at 20% 10%,#1f2937 0%,var(--bg) 60%);display:grid;place-items:center;padding:24px}
+    .app{width:100%;max-width:980px;background:linear-gradient(180deg,#0b1220 0%,var(--card) 100%);border:1px solid rgba(255,255,255,.08);border-radius:24px;box-shadow:0 20px 60px rgba(0,0,0,.4);padding:24px;position:relative;overflow:hidden}
+    header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+    h1{margin:0;font-size:clamp(20px,3.4vw,28px);letter-spacing:.04em;background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+    nav{display:flex;gap:8px;flex-wrap:wrap}
+    .btn{appearance:none;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:var(--text);padding:8px 14px;border-radius:999px;cursor:pointer;font-size:14px;transition:transform .06s ease, background .2s ease, border-color .2s ease;backdrop-filter:blur(6px)}
+    .btn:hover{transform:translateY(-1px);background:rgba(255,255,255,.12)}
+    .btn.primary{border-color:rgba(34,211,238,.6);background:linear-gradient(90deg,rgba(34,211,238,.15),rgba(167,139,250,.15))}
+    .muted{color:var(--muted);font-size:12px}
+    .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .card{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:16px;margin-top:12px}
+    .fortune-emoji{text-align:center;font-size:40px;margin-top:8px}
+    .fortune-rank{font-size:44px;text-align:center;margin:8px 0 0;line-height:1.1}
+    .fortune-text{font-size:18px;text-align:center;margin:10px 0 0}
+    .btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:14px}
+    .history{max-height:220px;overflow:auto;padding-right:2px}
+    .history-item{display:grid;grid-template-columns:84px 1fr;gap:10px;align-items:center;padding:10px 8px;border-bottom:1px dashed rgba(255,255,255,.06)}
+    .chip{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;font-size:12px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05)}
+    .good{color:var(--good);border-color:rgba(52,211,153,.5)} .bad{color:var(--bad);border-color:rgba(248,113,113,.5)}
+    .advice-text{margin:8px 0 0;line-height:1.6}
+    .confetti{position:absolute;inset:0;pointer-events:none}
+    .shake{animation:shake .3s linear 1}
+    @keyframes shake{0%{transform:translateX(0)}20%{transform:translateX(-4px)}40%{transform:translateX(4px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}100%{transform:translateX(0)}}
+    .stats{margin-top:18px}.stats-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.stats-item{background:rgba(255,255,255,.05);padding:6px 10px;border-radius:8px;font-size:14px}
+
+    /* ==== Editor ==== */
+    .editor-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+    table{width:100%;border-collapse:collapse;margin-top:8px}
+    th,td{border-bottom:1px dashed rgba(255,255,255,.08);padding:8px;vertical-align:top}
+    input[type="text"], input[type="number"], textarea, select{width:100%;background:#0b1220;border:1px solid rgba(255,255,255,.35);color:var(--text);padding:8px;border-radius:10px}
+    select{appearance:none;background-image:linear-gradient(90deg,rgba(34,211,238,.15),rgba(167,139,250,.15));border-color:rgba(34,211,238,.55)}
+    select:focus{outline:none;box-shadow:0 0 0 2px rgba(34,211,238,.35)}
+    option{background:#0b1220;color:var(--text)}
+    textarea{height:70px}
+    .mini{font-size:12px}
+    .right{display:flex;gap:8px;justify-content:flex-end;align-items:center}
+    .badge{display:inline-block;padding:2px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);font-size:12px}
+
+    /* ===== ポップアップ編集（吹き出し） ===== */
+    .backdrop{position:fixed;inset:0;background:rgba(0,0,0,.4);backdrop-filter:blur(2px);display:none;z-index:998}
+    .editor-popup{
+      position:fixed; z-index:999; display:none;
+      background:#0b1220; border:1px solid rgba(255,255,255,.35); color:var(--text);
+      padding:14px; border-radius:14px; box-shadow:0 12px 36px rgba(0,0,0,.6); width:min(540px,90vw);
+    }
+    .editor-popup h3{margin:0 0 8px 0; font-size:14px; color:#c7d2fe}
+    .editor-popup textarea{width:100%; min-height:140px; resize:vertical; border-radius:10px; padding:10px; background:#0e1628; border:1px solid rgba(255,255,255,.35); color:var(--text); line-height:1.6}
+    .editor-popup .hint{font-size:12px;color:var(--muted);margin-top:6px}
+    .editor-popup .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
+    .editor-popup .actions .btn{padding:8px 12px}
+    .count{font-variant-numeric:tabular-nums}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>おみくじアプリ</h1>
+      <nav>
+        <button class="btn" id="toPlay">▶ 遊ぶ</button>
+        <button class="btn" id="toEditor">✏ おみくじを作る</button>
+        <span class="muted" id="modeHint"></span>
+      </nav>
+    </header>
+
+    <!-- ===== PLAY VIEW ===== -->
+    <section id="view-play" hidden>
+      <div class="card" id="result-card" aria-label="結果">
+        <div class="fortune-emoji" id="emoji">🎋</div>
+        <div class="fortune-rank" id="rank">引いてみよう！</div>
+        <p class="fortune-text" id="message">「おみくじを引く」を押すと結果が表示されます。</p>
+        <div class="grid2" style="margin-top:14px">
+          <div class="card"><strong>ラッキーカラー</strong><div id="color">—</div></div>
+          <div class="card"><strong>ラッキーアイテム</strong><div id="item">—</div></div>
+        </div>
+        <div class="btns">
+          <button class="btn primary" id="drawBtn">おみくじを引く</button>
+          <button class="btn" id="shareBtn" title="結果をシェア">シェア</button>
+          <button class="btn" id="resetBtn" title="履歴をリセット">リセット</button>
+        </div>
+        <canvas class="confetti" id="confetti"></canvas>
+      </div>
+
+      <section class="history card" aria-label="履歴">
+        <strong>履歴（過去100回）</strong>
+        <div id="history"></div>
+      </section>
+
+      <section class="stats card" aria-label="統計">
+        <strong>統計（過去100回）</strong>
+        <div id="stats"><p class="muted">統計はまだありません。</p></div>
+      </section>
+    </section>
+
+    <!-- ===== EDITOR VIEW ===== -->
+    <section id="view-editor" hidden>
+      <div class="card">
+        <div class="editor-head">
+          <div>
+            <strong>おみくじ作成</strong>
+            <div class="muted mini">自分だけのおみくじを作りましょう</div>
+          </div>
+          <div class="right">
+            <select id="presetSelect" title="プリセットを選択">
+              <option value="standard">標準</option>
+              <option value="preset1">プリセット1</option>
+              <option value="preset2">プリセット2</option>
+              <option value="preset3">プリセット3</option>
+            </select>
+            <button class="btn" id="addRow">＋ 行を追加</button>
+            <button class="btn" id="resetDefault">初期データに戻す</button>
+            <button class="btn primary" id="saveCustom">保存</button>
+          </div>
+        </div>
+
+        <table id="editTable">
+          <thead>
+            <tr>
+              <th style="width:72px">ランク</th>
+              <th style="width:60px">絵文字</th>
+              <th>メッセージ</th>
+              <th style="width:100px">色</th>
+              <th style="width:110px">アイテム</th>
+              <th style="width:84px">比率</th>
+              <th>アドバイス（カンマ区切りで5つまで）</th>
+              <th style="width:74px"></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+        <div class="right" style="margin-top:12px">
+          <span class="badge" id="sumBadge">合計比率: 0</span>
+          <span class="badge" id="rowsBadge">行数: 0</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ポップアップ & 背景 -->
+  <div class="backdrop" id="backdrop"></div>
+  <div class="editor-popup" id="popup" role="dialog" aria-modal="true" aria-labelledby="popupTitle">
+    <h3 id="popupTitle">編集</h3>
+    <textarea id="popupText"></textarea>
+    <div class="hint" id="popupHint">ヒント: Ctrl + Enter で保存、Esc で閉じる</div>
+    <div class="hint count" id="adviceCountHint" style="display:none;"></div>
+    <div class="actions">
+      <button class="btn" id="cancelEdit">キャンセル</button>
+      <button class="btn primary" id="saveEdit">保存</button>
+    </div>
+  </div>
+
+  <script>
+    /* ===== データ ===== */
+    const DEFAULTS=[
+      {rank:'大吉',weight:8,emoji:'🎉',msg:'最高の一日！思い切って行動しよう。',luck:'ターコイズ',item:'新しいノート',advice:['新しいことを1つ始めてみよう','勇気を出して挑戦の連絡を送る','感謝を1人に伝える','机を5分だけ片付ける','小さなリスクを取って学ぶ']},
+      {rank:'中吉',weight:16,emoji:'😄',msg:'良い流れ。小さな挑戦が吉。',luck:'ラベンダー',item:'あめ玉',advice:['25分集中×1セットやってみる','友だちに1つ手助けする','昨日のメモを3分見直す','分からない点を1つ質問する','今日は早めに寝る']},
+      {rank:'小吉',weight:24,emoji:'🙂',msg:'可もなく不可もなし。地道に進もう。',luck:'ペールグリーン',item:'付箋',advice:['今日の小さな目標を1つ決める','水分補給とストレッチを忘れずに','ファイル名を整理しておく','練習を15分だけ続ける','外を5分歩いて気分転換']},
+      {rank:'吉',  weight:28,emoji:'🌤️',msg:'ゆっくり好転。整理整頓が鍵。',luck:'サーモンピンク',item:'温かい飲み物',advice:['来週の計画を3行で書く','今日やる3つを優先づけ','データのバックアップを取る','本を10ページ読む','久しぶりの人に近況連絡']},
+      {rank:'末吉',weight:14,emoji:'🪄',msg:'焦らず準備。タイミングを待て。',luck:'アイスブルー',item:'ペンケース',advice:['マルチタスクを避け1つに集中','明日の準備を今のうちに','スケジュールをもう一度確認','ペース配分を意識する','軽い運動でリフレッシュ']},
+      {rank:'凶',  weight:8, emoji:'🍂',msg:'無理は禁物。早寝早起きで回復。',luck:'モスグリーン',item:'マスク',advice:['大きな決断は先送りに','休憩と睡眠を優先する','悩みは誰かに話してみる','単純作業に切り替えてOK','作業環境を整えて気分転換']},
+      {rank:'大凶',weight:2, emoji:'💥',msg:'今日は慎重に。人に優しく。',luck:'チャコール',item:'ハンカチ',advice:['ネット上の発言は一呼吸おく','衝突しそうなら今日は避ける','気持ちをメモに書き出す','深呼吸を3分やってみる','雨具の用意や時間に余裕を']}
+    ];
+    const PRESETS={
+      standard: DEFAULTS,
+      preset1: [
+        {rank:'合格祈願(大吉)',weight:10,emoji:'🎓',msg:'集中が冴える。ラストスパート！',luck:'ネイビー',item:'単語帳',advice:['過去問1年分を解く','睡眠を優先','弱点ノートを更新','25分×2セット集中','会場までの動線確認']},
+        {rank:'いい感じ(中吉)',weight:18,emoji:'🧠',msg:'理解が定着。復習で固めよう。',luck:'ラベンダー',item:'青ペン',advice:['復習8：新規2の比率','ミスノートを見直す','暗記は声に出す','タイマー学習','軽い散歩で脳を活性化']},
+        {rank:'普通(小吉)',weight:28,emoji:'🙂',msg:'積み上げ日。やれることから。',luck:'ミント',item:'付箋',advice:['今日のToDoを3つ','水分をこまめに','スマホは別室へ','基礎をさらう','姿勢を正す']},
+        {rank:'流れ待ち(吉)',weight:26,emoji:'🌤️',msg:'整えるほど運も上向く。',luck:'サーモン',item:'温かい飲み物',advice:['机周りを片付ける','明日の計画を3行','バックアップを取る','10ページ読書','感謝を伝える']},
+        {rank:'慎重(末吉)',weight:12,emoji:'🪄',msg:'焦りは禁物。計画見直し。',luck:'アイスブルー',item:'ペンケース',advice:['深呼吸1分','休憩タイマー導入','睡眠時間を確保','質問を1つする','翌朝に回す勇気']},
+        {rank:'休息(凶)',weight:6,emoji:'🛌',msg:'無理せず整える日。',luck:'モスグリーン',item:'マスク',advice:['早寝早起き','散歩10分','目の休憩','単純作業に切替','栄養を意識']}
+      ],
+      preset2: [
+        {rank:'大吉',weight:10,emoji:'🎉',msg:'最高の風が吹く！',luck:'ターコイズ',item:'新しいノート',advice:['感謝を伝える','挑戦の連絡を送る','5分掃除','小さなリスクを取る','深呼吸']},
+        {rank:'中吉',weight:18,emoji:'😄',msg:'良い流れ。小さな挑戦が吉。',luck:'ラベンダー',item:'あめ玉',advice:['25分集中','手助けをする','メモ見直し','質問する','早めに寝る']},
+        {rank:'小吉',weight:26,emoji:'🙂',msg:'地道に進もう。',luck:'ペールグリーン',item:'付箋',advice:['目標を1つ','水分補給','ファイル整理','15分練習','外を歩く']},
+        {rank:'吉',weight:28,emoji:'🌤️',msg:'整理整頓が鍵。',luck:'サーモンピンク',item:'温かい飲み物',advice:['計画を3行','優先度付け','バックアップ','10ページ読む','近況連絡']},
+        {rank:'末吉',weight:12,emoji:'🪄',msg:'準備の時。',luck:'アイスブルー',item:'ペンケース',advice:['一つに集中','明日の準備','スケジュール再確認','ペース配分','軽い運動']},
+        {rank:'凶',weight:6,emoji:'🍂',msg:'無理は禁物。休息も実力。',luck:'モスグリーン',item:'マスク',advice:['決断は保留','睡眠優先','相談する','単純作業へ','環境を整える']}
+      ],
+      preset3: [
+        {rank:'大吉',weight:20,emoji:'🎊',msg:'運が爆上がり！攻め時！',luck:'ゴールド',item:'勝負アイテム',advice:['大胆に挑戦','連絡を即断','感謝を伝える','5分掃除','笑顔を忘れず']},
+        {rank:'中吉',weight:12,emoji:'😄',msg:'流れは良い、焦らず。',luck:'ラベンダー',item:'あめ玉',advice:['25分集中','手助け','見直し','質問','早寝']},
+        {rank:'小吉',weight:18,emoji:'🙂',msg:'淡々と積み上げ。',luck:'ミント',item:'付箋',advice:['目標を1つ','水分','整理','練習15分','散歩']},
+        {rank:'吉',weight:15,emoji:'🌤️',msg:'じわじわ好転。',luck:'サーモン',item:'温かい飲み物',advice:['3行計画','優先度','バックアップ','読書','近況連絡']},
+        {rank:'末吉',weight:10,emoji:'🪄',msg:'準備運動の時間。',luck:'アイスブルー',item:'ペンケース',advice:['一つに集中','準備','確認','配分','運動']},
+        {rank:'凶',weight:15,emoji:'🍂',msg:'慎重運転でOK。',luck:'ダークグリーン',item:'お守り',advice:['先送りOK','睡眠優先','相談','単純作業','環境を整える']},
+        {rank:'大凶',weight:10,emoji:'💥',msg:'今日は最小リスクで。',luck:'チャコール',item:'ハンカチ',advice:['一呼吸おく','衝突回避','メモに書く','深呼吸3分','余裕を持つ']}
+      ]
+    };
+
+    const KEYS={
+      hist:'omikuji-history-v1',
+      preset:'omikuji-last-preset',
+      presetStorePrefix:'omikuji-custom-' // ← プリセット別に保存
+    };
+    const $=s=>document.querySelector(s);
+    const el=(t,o={})=>Object.assign(document.createElement(t),o);
+    const randWeighted=items=>{const total=items.reduce((s,it)=>s+Number(it.weight||0),0)||1;let r=Math.random()*total;for(const it of items){r-=Number(it.weight||0);if(r<=0)return it}return items[items.length-1]||items[0]};
+    const db={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch{return d}},set(k,v){localStorage.setItem(k,JSON.stringify(v))},rm(k){localStorage.removeItem(k)}};
+    const presetStoreKey = (key)=> `${KEYS.presetStorePrefix}${key}`;
+
+    /* === 最後に選んだプリセットを保持 === */
+    let currentPresetKey = (localStorage.getItem(KEYS.preset) || 'standard');
+
+    // 現在のプリセットに対してデータを取得（保存済みがあればそれを優先）
+    const useData = ()=> {
+      const saved = db.get(presetStoreKey(currentPresetKey), null);
+      return saved || PRESETS[currentPresetKey] || DEFAULTS;
+    };
+
+    /* ===== ルーター ===== */
+    function goto(hash){location.hash=hash;renderRoute()}
+    function renderRoute(){
+      const isEditor=location.hash==='#editor';
+      $('#view-play').hidden=isEditor; $('#view-editor').hidden=!isEditor;
+      $('#modeHint').textContent=isEditor?'編集中':'プレイ中';
+      if(isEditor) loadEditor(); else renderHistory();
+    }
+
+    /* ===== PLAY ===== */
+    function renderResult(res){
+      $('#emoji').textContent=res.emoji||'🎲';
+      $('#rank').textContent=res.rank||'—';
+      $('#message').textContent=res.msg||'';
+      $('#color').textContent=res.luck||'—';
+      $('#item').textContent=res.item||'—';
+      let adviceWrap=document.getElementById('adviceWrap');
+      if(!adviceWrap){
+        adviceWrap=el('div',{id:'adviceWrap',className:'card advice'});
+        adviceWrap.innerHTML='<strong>今日のアドバイス</strong><p id="adviceText" class="advice-text"></p>';
+        $('#result-card').appendChild(adviceWrap);
+      }
+      const arr=Array.isArray(res.advice)?res.advice:[];
+      $('#adviceText').textContent=arr.length?arr[Math.floor(Math.random()*arr.length)]:'';
+      const card=$('#result-card');
+      card.classList.remove('shake');
+      if(['凶','大凶'].includes(res.rank)) card.classList.add('shake');
+      if(['大吉','中吉'].includes(res.rank)) startConfetti();
+    }
+    function pushHistory(res){
+      const list=db.get(KEYS.hist,[]);
+      const entry={...res,at:new Date().toLocaleString()};
+      const updated=[entry,...list].slice(0,100);
+      db.set(KEYS.hist,updated);
+      renderHistory(updated);
+    }
+
+    // 現在の「編集データ」にあるランクリスト（順序維持）
+    function currentRankOrder(){
+      const order = [];
+      for(const r of useData()){
+        const name=(r.rank||'').trim();
+        if(name && !order.includes(name)) order.push(name);
+      }
+      return order;
+    }
+
+    function renderHistory(list=db.get(KEYS.hist,[])){
+      list=(list||[]).slice(0,100);
+      const root=$('#history'); root.innerHTML='';
+      if(list.length===0){
+        root.innerHTML='<p class="muted">まだ履歴はありません。</p>';
+        $('#stats').innerHTML='<p class="muted">統計はまだありません。</p>';
+        return;
+      }
+      for(const it of list){
+        const div=el('div',{className:'history-item'});
+        const cls=(it.rank||'').includes('凶')?'chip bad':((it.rank||'').includes('吉')?'chip good':'chip');
+        div.innerHTML=`<span class="${cls}">${it.emoji||'🎲'} ${it.rank||'—'}</span>
+          <div><div>${it.msg||''}</div><div class="muted">${it.at}｜カラー: ${it.luck||'—'}｜アイテム: ${it.item||'—'}</div></div>`;
+        root.appendChild(div);
+      }
+      // ==== 動的統計：現在のランク順で集計 ====
+      const order=currentRankOrder();
+      const counts={}; for(const k of order) counts[k]=0;
+      let others=0;
+      for(const it of list){
+        const r=(it.rank||'').trim();
+        if(order.includes(r)) counts[r]++; else others++;
+      }
+      const parts = order.filter(k=>counts[k]>0).map(k=>`<span class="stats-item">${k}: ${counts[k]}回</span>`);
+      if(others>0) parts.push(`<span class="stats-item">その他: ${others}回</span>`);
+      $('#stats').innerHTML = parts.length?`<div class="stats-list">${parts.join(' ')}</div>`:'<p class="muted">統計はまだありません。</p>';
+    }
+
+    let confettiTimer=null;
+    function startConfetti(){
+      const canvas=$('#confetti'); const ctx=canvas.getContext('2d');
+      canvas.width=canvas.offsetWidth; canvas.height=200;
+      const pieces=Array.from({length:80},()=>({x:Math.random()*canvas.width,y:-10-Math.random()*80,r:2+Math.random()*4,vy:2+Math.random()*2,vx:-1+Math.random()*2,a:Math.random()*Math.PI}));
+      let t=0; clearInterval(confettiTimer);
+      confettiTimer=setInterval(()=>{
+        t+=1; ctx.clearRect(0,0,canvas.width,canvas.height);
+        for(const p of pieces){
+          p.a+=0.1; p.x+=p.vx; p.y+=p.vy;
+          ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.a);
+          ctx.fillStyle=`hsl(${(t*4+p.x)%360} 70% 60%)`; ctx.fillRect(-p.r,-p.r,p.r*2,p.r*2);
+          ctx.restore();
+          if(p.y>canvas.height+10){ p.y=-10; p.x=Math.random()*canvas.width; }
+        }
+        if(t>300){ clearInterval(confettiTimer); ctx.clearRect(0,0,canvas.width,canvas.height); }
+      },16);
+    }
+
+    /* ===== EDITOR ===== */
+    function loadEditor(){
+      const data=useData();
+      const tbody=$('#editTable tbody'); tbody.innerHTML='';
+      data.forEach(row=>addRow(row));
+      updateBadges();
+      // セレクトに最後のプリセットを反映
+      document.getElementById('presetSelect').value = currentPresetKey;
+    }
+
+    function addRow(row={rank:'新しい運勢',emoji:'✨',msg:'メッセージ',luck:'—',item:'—',weight:10,advice:[]}){
+      const tbody=$('#editTable tbody');
+      const tr=el('tr');
+      tr.innerHTML=`
+        <td><input type="text" value="${row.rank||''}" class="rank" placeholder="クリックで大きく編集"></td>
+        <td><input type="text" value="${row.emoji||''}" class="emoji"></td>
+        <td><input type="text" value="${row.msg||''}" class="msg" placeholder="クリックで大きく編集"></td>
+        <td><input type="text" value="${row.luck||''}" class="luck"></td>
+        <td><input type="text" value="${row.item||''}" class="item"></td>
+        <td><input type="number" min="0" step="1" value="${Number(row.weight||0)}" class="weight"></td>
+        <td><input type="text" value="${(row.advice||[]).join(',')}" class="advice" placeholder="クリックで大きく編集（1行=1つでもOK）"></td>
+        <td class="right"><button class="btn mini del">削除</button></td>`;
+      tr.querySelector('.del').onclick=()=>{ tr.remove(); updateBadges() };
+      tbody.appendChild(tr); updateBadges();
+    }
+
+    function collectRows(){
+      const rows=[...document.querySelectorAll('#editTable tbody tr')].map(tr=>({
+        rank: tr.querySelector('.rank').value.trim(),
+        emoji: tr.querySelector('.emoji').value.trim(),
+        msg: tr.querySelector('.msg').value.trim(),
+        luck: tr.querySelector('.luck').value.trim(),
+        item: tr.querySelector('.item').value.trim(),
+        weight: Math.max(0, Number(tr.querySelector('.weight').value||0)),
+        advice: tr.querySelector('.advice').value.split(',').map(s=>s.trim()).filter(Boolean).slice(0,5)
+      }));
+      return rows.filter(r=>r.rank || r.msg);
+    }
+
+    function updateBadges(){
+      const rows = collectRows();
+      const sum = rows.reduce((s,r)=>s+Number(r.weight||0),0);
+      document.getElementById('sumBadge').textContent = `合計比率: ${sum}`;
+      document.getElementById('rowsBadge').textContent = `行数: ${rows.length}`;
+    }
+
+    function saveCustom(){
+      const rows=collectRows();
+      const valid = rows.length>0 && rows.some(r=>Number(r.weight)>0);
+      if(!valid){ alert('少なくとも1行、比率が0より大きい必要があります。'); return; }
+      db.set(presetStoreKey(currentPresetKey), rows); // ← プリセット別に保存
+      alert('保存しました。プレイ画面で反映されます。');
+    }
+
+    function resetDefault(){
+      if(!confirm('現在のプリセットを初期データに戻しますか？（このプリセットのカスタムは破棄されます）')) return;
+      db.rm(presetStoreKey(currentPresetKey)); // ← 現在のプリセットだけ初期化
+      loadEditor();
+    }
+
+    // プリセット適用（選択時に即反映）＋キーを保存
+    function applyPresetByKey(key){
+      currentPresetKey = key;
+      localStorage.setItem(KEYS.preset, key);
+      const saved = db.get(presetStoreKey(key), null);
+      const src = saved || PRESETS[key] || DEFAULTS;
+      const tbody=document.querySelector('#editTable tbody'); tbody.innerHTML='';
+      src.forEach(row=> addRow(structuredClone(row)));
+      updateBadges();
+    }
+
+    /* ===== イベント ===== */
+    document.getElementById('toPlay').onclick=()=>goto('#play');
+    document.getElementById('toEditor').onclick=()=>goto('#editor');
+    document.getElementById('drawBtn').onclick=()=>{ const data=useData(); const res=randWeighted(data); renderResult(res); pushHistory(res); };
+    document.getElementById('resetBtn').onclick=()=>{ localStorage.removeItem(KEYS.hist); renderHistory([]); $('#emoji').textContent='🎋'; $('#rank').textContent='引いてみよう！'; $('#message').textContent='「おみくじを引く」を押すと結果が表示されます。'; $('#color').textContent='—'; $('#item').textContent='—'; const p=document.getElementById('adviceText'); if(p) p.textContent=''; };
+    document.getElementById('shareBtn').onclick=async()=>{ const advice=document.getElementById('adviceText')?.textContent||''; const text=`【おみくじ】\n結果: ${$('#rank').textContent}\n${$('#message').textContent}\nカラー: ${$('#color').textContent} / アイテム: ${$('#item').textContent}\nアドバイス: ${advice}`; if(navigator.share){ try{ await navigator.share({text}) }catch{} } else { await navigator.clipboard.writeText(text); alert('結果をコピーしました！'); } };
+    document.getElementById('addRow').onclick=()=> addRow();
+    document.getElementById('resetDefault').onclick=resetDefault;
+    document.getElementById('saveCustom').onclick=saveCustom;
+    document.getElementById('presetSelect').addEventListener('change', (e)=> applyPresetByKey(e.target.value));
+    window.addEventListener('hashchange', renderRoute);
+
+    /* ===== ポップアップ編集（ランク/メッセージ/アドバイス） ===== */
+    const popup=$("#popup"),popupText=$("#popupText"),backdrop=$("#backdrop"),popupTitle=$("#popupTitle"),adviceCountHint=$("#adviceCountHint");
+    let currentInput=null, currentMode='msg'; // 'rank' | 'msg' | 'advice'
+
+    function openPopupFor(input){
+      currentInput=input;
+      if(input.classList.contains('advice')) currentMode='advice';
+      else if(input.classList.contains('rank')) currentMode='rank';
+      else currentMode='msg';
+
+      if(currentMode==='advice'){
+        popupTitle.textContent = 'アドバイスを編集';
+        const arr=input.value.split(',').map(s=>s.trim()).filter(Boolean);
+        popupText.value = arr.join('\n');
+        adviceCountHint.style.display='';
+        updateAdviceCount();
+      }else if(currentMode==='rank'){
+        popupTitle.textContent = 'ランクを編集（例：大吉/中吉/小吉/吉/末吉/凶/大凶）';
+        popupText.value = input.value;
+        adviceCountHint.style.display='none';
+      }else{
+        popupTitle.textContent = 'メッセージを編集';
+        popupText.value = input.value;
+        adviceCountHint.style.display='none';
+      }
+
+      popup.style.display='block';
+      backdrop.style.display='block';
+      popup.style.left='50%'; popup.style.top='50%'; popup.style.transform='translate(-50%, -50%)';
+      popupText.focus(); popupText.select();
+    }
+    function closePopup(){ popup.style.display='none'; backdrop.style.display='none'; currentInput=null; }
+    function savePopup(){
+      if(!currentInput) return;
+      if(currentMode==='advice'){
+        const arr=popupText.value.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,5);
+        currentInput.value = arr.join(',');
+      }else{
+        currentInput.value = popupText.value.trim();
+      }
+      updateBadges();
+      closePopup();
+    }
+    function updateAdviceCount(){
+      if(currentMode!=='advice') return;
+      const n = popupText.value.split('\n').map(s=>s.trim()).filter(Boolean).length;
+      adviceCountHint.textContent = `現在 ${n} / 5 個（1行=1つ、最大5つ）`;
+    }
+
+    document.addEventListener('click', (e)=>{
+      const t=e.target;
+      if(t.matches('input[type="text"].rank, input[type="text"].msg, input[type="text"].advice')){
+        openPopupFor(t);
+      }
+    });
+    backdrop.addEventListener('click', closePopup);
+    document.getElementById('cancelEdit').onclick = closePopup;
+    document.getElementById('saveEdit').onclick = savePopup;
+    document.addEventListener('keydown', (e)=>{
+      if(popup.style.display==='block'){
+        if(e.key==='Escape'){ e.preventDefault(); closePopup(); }
+        if((e.ctrlKey||e.metaKey) && e.key==='Enter'){ e.preventDefault(); savePopup(); }
+      }
+    });
+    popupText.addEventListener('input', updateAdviceCount);
+
+    /* ===== 初期表示 ===== */
+    if(!location.hash) location.hash='#play';
+    renderRoute();
+  </script>
+</body>
+</html>
